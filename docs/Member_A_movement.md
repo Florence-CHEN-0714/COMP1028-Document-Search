@@ -1,0 +1,2 @@
+movement in 12:11,29 OCT 2026:
+Today I created my own folder for this coursework and folders for saving documents, Then download the 20 Newsgroups dataset and open 59848 in VS Code, and rename it into doc01.txt like the sample teacher give. also I copied it into my folder to test it.And I connected Vs Code to group Github and saving this markdown in my own branch.I haven't started the main coding part yet,I'll learn and try to start and using C knowledge have been learning,and try to successfully read a TXT file. 
