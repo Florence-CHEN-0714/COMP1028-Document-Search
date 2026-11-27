@@ -12,7 +12,7 @@ typedef struct Posting {
     struct Posting *next;        // next document in this term's list 
 } Posting;
 
-//Number of docs where a word appears 
+//Unique keyword and the number of times it appears across all docs
 typedef struct Term {
     char            word[MAX_TERM_LEN + 1];  // the keyword itself 
     int             doc_count;               // number of postings (documents) 
@@ -35,13 +35,13 @@ typedef struct Index {
 //Empty index
 Index *index_init(void);
 
-// Verify word searched exists and returns a term 
+// Find word in index and creates one if it doesn't exist yet
 Term *term_insert(Index *idx, const char *word);
 
 // Make sure term is linked to a doc
 Posting *posting_add(Term *term, int doc_id);
 
-// Record frequency of term in doc 
+// Count term in doc 
 void freq_update(Term *term, Posting *posting);
 
 // Do the above actions in one function
@@ -53,4 +53,4 @@ int index_build(Index *idx, int doc_id, const char *const words[], size_t word_c
 //  Look up 
 Term *index_lookup(const Index *idx, const char *word);
 
-#endif /* INDEX_H */
+#endif // INDEX_H 
