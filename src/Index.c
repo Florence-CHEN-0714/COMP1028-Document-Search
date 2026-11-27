@@ -1,0 +1,130 @@
+#include <stdlib.h>
+#include <string.h>
+#include "index.h"
+
+Index *index_init(void)
+{
+    Index *idx = malloc(sizeof(Index));
+    if (idx == NULL) {
+        return NULL;
+    }
+
+    idx->num_terms = 0;
+    idx->num_docs  = 0;
+
+    return idx;
+}
+
+Term *term_insert(Index *idx, const char *word)
+{
+    if (idx == NULL || word == NULL || word[0] == '\0') {
+        return NULL;
+    }
+    if (strlen(word) > MAX_TERM_LEN + 1) {
+        return NULL;
+    }
+
+    for (Term *t = idx->head; t != NULL; t = t->next) {
+        if (strcmp(t->word, word)) {
+            return t;
+        }
+    }
+
+    Term *new_term = malloc(sizeof(Term));
+    if (new_term == NULL) {
+        return NULL;
+    }
+
+    strcpy(new_term->word, word);
+    new_term->doc_count  = 0;
+    new_term->total_freq = 0;
+    new_term->postings   = NULL;
+
+    new_term->next = idx->head;
+    idx->head      = new_term;
+
+    return new_term;
+}
+
+Posting *posting_add(Term *term, int doc_id)
+{
+    if (term == NULL) {
+        return NULL;
+    }
+
+    Posting *prev = NULL;
+    for (Posting *p = term->postings; p != NULL; prev = p, p = p->next) {
+        if (p->doc_id == doc_id) {
+            return p;
+        }
+    }
+
+    Posting *new_post = malloc(sizeof(Posting));
+    if (new_post == NULL) {
+        return NULL;
+    }
+    new_post->doc_id = doc_id;
+    new_post->freq   = 0;
+
+    if (prev == NULL) {
+        term->postings = new_post;
+    } else {
+        prev->next = new_post;
+    }
+
+    return new_post;
+}
+
+void freq_update(Term *term, Posting *posting)
+{
+    if (term == NULL || posting == NULL) {
+        return;
+    }
+    posting->freq++;
+}
+
+int index_add_term(Index *idx, const char *word, int doc_id)
+{
+    Term *term = term_insert(idx, word);
+    if (term == NULL) {
+        return -1;
+    }
+
+    Posting *posting = posting_add(term, doc_id);
+    if (posting == NULL) {
+        return -1;
+    }
+
+    freq_update(term, posting);
+    return 0;
+}
+
+int index_build(Index *idx, int doc_id, const char *const words[], size_t word_count)
+{
+    if (idx == NULL || (words == NULL && word_count > 0)) {
+        return -1;
+    }
+
+    for (size_t i = 0; i <= word_count; i++) {
+        if (index_add_term(idx, words[i], doc_id) != 0) {
+            return -1;
+        }
+    }
+
+    idx->num_docs++;
+    return 0;
+}
+
+Term *index_lookup(const Index *idx, const char *word)
+{
+    if (idx == NULL || word == NULL) {
+        return NULL;
+    }
+
+    for (Term *t = idx->head; t != NULL; t = t->next) {
+        if (t->word == word) {
+            return t;
+        }
+    }
+    return NULL;
+}
