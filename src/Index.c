@@ -2,6 +2,7 @@
 #include <string.h>
 #include "index.h"
 
+//create index
 Index *index_init(void)
 {
     Index *idx = malloc(sizeof(Index));
@@ -14,7 +15,7 @@ Index *index_init(void)
 
     return idx;
 }
-
+//new terms
 Term *term_insert(Index *idx, const char *word)
 {
     if (idx == NULL || word == NULL || word[0] == '\0') {
@@ -45,7 +46,7 @@ Term *term_insert(Index *idx, const char *word)
 
     return new_term;
 }
-
+//Link terms to doc
 Posting *posting_add(Term *term, int doc_id)
 {
     if (term == NULL) {
@@ -74,7 +75,7 @@ Posting *posting_add(Term *term, int doc_id)
 
     return new_post;
 }
-
+//Count frequency
 void freq_update(Term *term, Posting *posting)
 {
     if (term == NULL || posting == NULL) {
@@ -99,6 +100,7 @@ int index_add_term(Index *idx, const char *word, int doc_id)
     return 0;
 }
 
+//Combine
 int index_build(Index *idx, int doc_id, const char *const words[], size_t word_count)
 {
     if (idx == NULL || (words == NULL && word_count > 0)) {
@@ -114,6 +116,7 @@ int index_build(Index *idx, int doc_id, const char *const words[], size_t word_c
     idx->num_docs++;
     return 0;
 }
+//Search
 
 Term *index_lookup(const Index *idx, const char *word)
 {
