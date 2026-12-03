@@ -1,0 +1,3 @@
+docs/doc01.txt
+tests/loader_cases/not_present_document.txt
+docs/doc03.txt

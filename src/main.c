@@ -6,6 +6,7 @@ int main(void)
 {
     static Document documents[MAX_DOCUMENTS];
     static TermTable table;
+    LoadReport report;
     Document *selected;
     size_t total = 0;
     size_t j;
@@ -14,11 +15,20 @@ int main(void)
     int status;
     int failed = 0;
 
-    count = load_collection("documents.txt", documents, MAX_DOCUMENTS);
+    status = load_collection_with_report("documents.txt", documents,
+                                         MAX_DOCUMENTS, &report);
 
-    if (count < 0) {
+    printf("Loading result: %s\n", collection_status_message(status));
+    printf("Attempted: %zu | Loaded: %zu | Failed: %zu\n",
+           report.attempted, report.loaded, report.failed);
+
+    if (status != COLLECTION_OK && status != COLLECTION_PARTIAL) {
         return 1;
     }
+    if (status == COLLECTION_PARTIAL) {
+        failed = 1;
+    }
+    count = (int)report.loaded;
 
     printf("Loaded documents: %d\n", count);
 

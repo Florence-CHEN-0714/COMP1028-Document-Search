@@ -2,6 +2,50 @@
 #include <string.h>
 #include "loader.h"
 
+const char *load_status_message(int status)
+{
+    switch (status) {
+        case LOAD_OK:
+            return "Document loaded successfully";
+        case LOAD_OPEN_ERROR:
+            return "Cannot open document";
+        case LOAD_READ_ERROR:
+            return "Cannot read or close document";
+        case LOAD_TOO_LARGE:
+            return "Document exceeds the text capacity";
+        case LOAD_BAD_ARGUMENT:
+            return "Invalid argument or unsupported text content";
+        default:
+            return "Unknown document loading status";
+    }
+}
+
+const char *collection_status_message(int status)
+{
+    switch (status) {
+        case COLLECTION_OK:
+            return "All documents loaded successfully";
+        case COLLECTION_PARTIAL:
+            return "Some documents could not be loaded";
+        case COLLECTION_EMPTY:
+            return "The document list contains no paths";
+        case COLLECTION_ALL_FAILED:
+            return "None of the listed documents could be loaded";
+        case COLLECTION_OPEN_ERROR:
+            return "Cannot open the document list";
+        case COLLECTION_READ_ERROR:
+            return "Cannot read or close the document list";
+        case COLLECTION_CAPACITY_ERROR:
+            return "Document array capacity exceeded";
+        case COLLECTION_PATH_TOO_LONG:
+            return "A document path is too long";
+        case COLLECTION_BAD_ARGUMENT:
+            return "Invalid collection argument";
+        default:
+            return "Unknown collection loading status";
+    }
+}
+
 int load_document(const char *path, int id, Document *document)
 {
     FILE *file;
@@ -52,19 +96,44 @@ int load_document(const char *path, int id, Document *document)
 
 int load_collection(const char *list_path, Document documents[], int capacity)
 {
+    LoadReport report;
+    int status;
+
+    status = load_collection_with_report(list_path, documents, capacity, &report);
+    if (status == COLLECTION_OK || status == COLLECTION_PARTIAL ||
+        status == COLLECTION_EMPTY || status == COLLECTION_ALL_FAILED) {
+        return (int)report.loaded;
+    }
+
+    fprintf(stderr, "%s\n", collection_status_message(status));
+    return -1;
+}
+
+int load_collection_with_report(const char *list_path, Document documents[],
+                                int capacity, LoadReport *report)
+{
     FILE *list;
     char path[MAX_PATH_LENGTH + 2];
     size_t length;
-    int count = 0;
-    int status;
+    int status = COLLECTION_OK;
+    int document_status;
+
+    if (report == NULL) {
+        return COLLECTION_BAD_ARGUMENT;
+    }
+    report->attempted = 0;
+    report->loaded = 0;
+    report->failed = 0;
 
     if (list_path == NULL || documents == NULL || capacity <= 0) {
-        return -1;
+        return COLLECTION_BAD_ARGUMENT;
+    }
+    if (list_path[0] == '\0') {
+        return COLLECTION_BAD_ARGUMENT;
     }
     list = fopen(list_path, "r");
     if (list == NULL) {
-        fprintf(stderr, "Cannot open collection list: %s\n", list_path);
-        return -1;
+        return COLLECTION_OPEN_ERROR;
     }
     while (fgets(path, sizeof(path), list) != NULL) {
         length = strcspn(path, "\r\n");
@@ -72,27 +141,45 @@ int load_collection(const char *list_path, Document documents[], int capacity)
         if (length == 0) {
             continue;
         }
-        if (length >= MAX_PATH_LENGTH || count == capacity) {
-            fprintf(stderr, "Collection path or document capacity exceeded.\n");
-            fclose(list);
-            return -1;
+        if (length >= MAX_PATH_LENGTH) {
+            status = COLLECTION_PATH_TOO_LONG;
+            break;
         }
-        status = load_document(path, count + 1, &documents[count]);
-        if (status == LOAD_OK) {
-            count++;
+        if (report->loaded == (size_t)capacity) {
+            status = COLLECTION_CAPACITY_ERROR;
+            break;
+        }
+
+        report->attempted++;
+        document_status = load_document(path, (int)report->loaded + 1,
+                                        &documents[report->loaded]);
+        if (document_status == LOAD_OK) {
+            report->loaded++;
         } else {
-            fprintf(stderr, "Skipped: %s (load status %d)\n", path, status);
+            report->failed++;
+            fprintf(stderr, "Skipped: %s (%s)\n", path,
+                    load_status_message(document_status));
         }
     }
     if (ferror(list)) {
-        fprintf(stderr, "Cannot read collection list.\n");
-        fclose(list);
-        return -1;
+        status = COLLECTION_READ_ERROR;
     }
     if (fclose(list) != 0) {
-        return -1;
+        status = COLLECTION_READ_ERROR;
     }
-    return count;
+    if (status != COLLECTION_OK) {
+        return status;
+    }
+    if (report->attempted == 0) {
+        return COLLECTION_EMPTY;
+    }
+    if (report->loaded == 0) {
+        return COLLECTION_ALL_FAILED;
+    }
+    if (report->failed > 0) {
+        return COLLECTION_PARTIAL;
+    }
+    return COLLECTION_OK;
 }
 
 Document *find_document_by_id(Document documents[], int count, int id)
