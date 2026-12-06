@@ -7,6 +7,6 @@
 int index_save(const Index *idx, const char *filename);
 
 // Load
-Index *index_load(const char *filename);
+Index index_load(Index *idx, char *filename);
 
 #endif // persistence_h
