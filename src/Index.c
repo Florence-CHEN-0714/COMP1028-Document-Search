@@ -10,6 +10,7 @@ Index *index_init(void)
         return NULL;
     }
 
+    idx->head = NULL;
     idx->num_terms = 0;
     idx->num_docs  = 0;
 
@@ -21,12 +22,12 @@ Term *term_insert(Index *idx, const char *word)
     if (idx == NULL || word == NULL || word[0] == '\0') {
         return NULL;
     }
-    if (strlen(word) > MAX_TERM_LEN + 1) {
+    if (strlen(word) > MAX_TERM_LEN) {
         return NULL;
     }
 
-    for (Term *t = idx->head; t != NULL; t = t->next) {
-        if (strcmp(t->word, word)) {
+    for (Term *t = idx->head; t != NULL; t = t->next) { // Term if exist
+        if (strcmp(t->word, word)==0) {
             return t;
         }
     }
@@ -49,7 +50,7 @@ Term *term_insert(Index *idx, const char *word)
 //Link terms to doc
 Posting *posting_add(Term *term, int doc_id)
 {
-    if (term == NULL) {
+    if (term == NULL) {//|| doc_id check
         return NULL;
     }
 
@@ -79,9 +80,10 @@ Posting *posting_add(Term *term, int doc_id)
 void freq_update(Term *term, Posting *posting)
 {
     if (term == NULL || posting == NULL) {
-        return;
+        return NULL;
     }
     posting->freq++;
+    term -> total_freq;
 }
 
 int index_add_term(Index *idx, const char *word, int doc_id)
