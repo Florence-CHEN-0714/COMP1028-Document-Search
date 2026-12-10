@@ -36,6 +36,9 @@ typedef struct Index {
 //Empty index
 Index *index_init(void);
 
+//Free the index
+void index_free(Index *idx);
+
 // Find word in index and creates one if it doesn't exist yet
 Term *term_insert(Index *idx, const char *word);
 
