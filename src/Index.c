@@ -16,6 +16,45 @@ Index *index_init(void)
 
     return idx;
 }
+
+// Frees the posting in one term's posting list
+static void free_postings(Posting *head)
+{
+    Posting *p = head;
+    while (p != NULL) {
+        Posting *next = p->next;   // save the next node BEFORE freeing p
+        free(p);
+        p = next;                   // advance using the saved value, not p->next
+    }
+}
+
+// Frees one Term, including all of its postings, then the Term struct
+static void free_term(Term *term)
+{
+    if (term == NULL) {
+        return;
+    }
+    free_postings(term->postings);
+    free(term);
+}
+
+// Frees an entire Index, every term, every posting, then the Index struct
+void index_free(Index *idx)
+{
+    if (idx == NULL) {
+        return;
+    }
+
+    Term *t = idx->head;
+    while (t != NULL) {
+        Term *next = t->next;   // same pattern — save next before freeing t
+        free_term(t);
+        t = next;
+    }
+
+    free(idx);
+}
+
 //new terms
 Term *term_insert(Index *idx, const char *word)
 {
