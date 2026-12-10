@@ -57,10 +57,14 @@ Posting *posting_add(Term *term, int doc_id)
     Posting *prev = NULL;
     for (Posting *p = term->postings; p != NULL; prev = p, p = p->next) {
         if (p->doc_id == doc_id) {
+            if (is_new != NULL) {
+                *is_new = 0; //Found exisiting posting
+            }
             return p;
         }
     }
 
+    //make a new posting
     Posting *new_post = malloc(sizeof(Posting));
     if (new_post == NULL) {
         return NULL;
@@ -68,11 +72,15 @@ Posting *posting_add(Term *term, int doc_id)
     new_post->doc_id = doc_id;
     new_post->freq   = 0;
 
+    //append to end of list
     if (prev == NULL) {
         term->postings = new_post;
     } else {
         prev->next = new_post;
     }
+    
+    if (is_new != NULL) {
+        *is_new = 1;   //record that this doc was not counted before
 
     return new_post;
 }
@@ -80,10 +88,10 @@ Posting *posting_add(Term *term, int doc_id)
 void freq_update(Term *term, Posting *posting)
 {
     if (term == NULL || posting == NULL) {
-        return NULL;
+        return;
     }
     posting->freq++;
-    term -> total_freq;
+    term -> total_freq++;
 }
 
 int index_add_term(Index *idx, const char *word, int doc_id)
@@ -98,6 +106,10 @@ int index_add_term(Index *idx, const char *word, int doc_id)
         return -1;
     }
 
+    if (is_new) {
+        term->doc_count++;   // only increase when term is seen in this doc for the FIRST time
+    }
+
     freq_update(term, posting);
     return 0;
 }
@@ -109,7 +121,7 @@ int index_build(Index *idx, int doc_id, const char *const words[], size_t word_c
         return -1;
     }
 
-    for (size_t i = 0; i <= word_count; i++) {
+    for (size_t i = 0; i < word_count; i++) {
         if (index_add_term(idx, words[i], doc_id) != 0) {
             return -1;
         }
@@ -127,7 +139,7 @@ Term *index_lookup(const Index *idx, const char *word)
     }
 
     for (Term *t = idx->head; t != NULL; t = t->next) {
-        if (t->word == word) {
+        if (strcmp(t->word, word) == 0) {
             return t;
         }
     }
