@@ -87,7 +87,7 @@ Term *term_insert(Index *idx, const char *word)
     return new_term;
 }
 //Link terms to doc
-Posting *posting_add(Term *term, int doc_id)
+Posting *posting_add(Term *term, int doc_id, int *is_new)
 {
     if (term == NULL) {//|| doc_id check
         return NULL;
@@ -120,7 +120,7 @@ Posting *posting_add(Term *term, int doc_id)
     
     if (is_new != NULL) {
         *is_new = 1;   //record that this doc was not counted before
-
+    }
     return new_post;
 }
 //Count frequency
@@ -139,13 +139,15 @@ int index_add_term(Index *idx, const char *word, int doc_id)
     if (term == NULL) {
         return -1;
     }
+    
+    int is_new=0;
 
-    Posting *posting = posting_add(term, doc_id);
+    Posting *posting = posting_add(term, doc_id, &is_new);
     if (posting == NULL) {
         return -1;
     }
 
-    if (is_new) {
+    if (is_new==1) {
         term->doc_count++;   // only increase when term is seen in this doc for the FIRST time
     }
 
