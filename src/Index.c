@@ -110,6 +110,7 @@ Posting *posting_add(Term *term, int doc_id, int *is_new)
     }
     new_post->doc_id = doc_id;
     new_post->freq   = 0;
+    new_post->next = NULL;
 
     //append to end of list
     if (prev == NULL) {
