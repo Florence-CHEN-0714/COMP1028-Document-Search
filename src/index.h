@@ -43,7 +43,7 @@ void index_free(Index *idx);
 Term *term_insert(Index *idx, const char *word);
 
 // Make sure term is linked to a doc
-Posting *posting_add(Term *term, int doc_id);
+Posting *posting_add(Term *term, int doc_id, int *is_new)
 
 // Count term in doc 
 void freq_update(Term *term, Posting *posting);
