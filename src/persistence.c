@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "persistence.h"
+#include "index.h"
 
 #define STR_(x) #x
 #define STR(x)  STR_(x)
@@ -22,7 +23,7 @@ int index_save(const Index *idx, const char *filename)
     fprintf(fp, "%d %zu\n", idx->num_docs, idx->num_terms);
 
     for (const Term *t = idx->head; t != NULL; t = t->next) {
-        fprintf(fp, "%s %d\n", t->word, t->total_freq);
+        fprintf(fp, "%s %d %d\n", t->word, t->total_freq, t->doc_count);
 
         for (const Posting *p = t->postings; p != NULL; p = p->next) {
             fprintf(fp, "%d %d\n", p->doc_id, p->freq);
@@ -32,48 +33,61 @@ int index_save(const Index *idx, const char *filename)
     return 0;
 }
 //loading
-Index index_load(Index *idx, char *filename){
-    if (idx == NULL || filename == NULL) {
-        return -1;
+Index *index_load(const char *filename){
+    if (filename == NULL) {
+    return NULL;
     }
+
+    Index *idx = malloc(sizeof(Index));
+    if (idx == NULL) {
+        return NULL;   
+    }
+   
     idx ->head = NULL;
 
     FILE *fp = fopen(filename, "r");
     if (fp == NULL) {
-        return -1;
+        index_free(idx);
+        return NULL;
     }
 
     int version;
-    if (fscanf(fp, "INDEX %d", &version) != 1) { 
+    if (fscanf(fp, "INDEX %d", &version) != 1) {
+        index_free(idx); 
         fclose(fp); 
-        return -1; 
+        return NULL; 
     }
 
     if (fscanf(fp, "%d %zu", &idx->num_docs, &idx->num_terms) != 2) {
+        index_free(idx);
         fclose(fp); 
-        return -1; 
+        return NULL; 
     }
     //terms
     Term *tail= NULL; 
     //for every term
     for (size_t i=0; i < idx->num_terms; i++){
-        char word[256];
+        char word[MAX_TERM_LEN+1];
         int total_freq;
+        int doc_count;
        
-        if(fscanf(fp,"%255s %d", word, &total_freq)!=2){ //error check to make sure both variables are read
+        if(fscanf(fp,"%64s %d %d", word, &total_freq, &doc_count)!=3){ //error check to make sure both variables are read
+            index_free(idx);
             fclose(fp);
-            return -1;
+            return NULL;
         }  
         Term *t = malloc(sizeof(Term));
 
         if (t == NULL){ //Check if malloc succeeded
+            index_free(idx);
             fclose(fp);
-            return -1;
+            return NULL;
 
         }
 
         strcpy(t->word, word); //copy word into word in struct Term
         t->total_freq = total_freq;
+        t->doc_count= doc_count;
         t->postings = NULL;
         t->next = NULL;
 
@@ -95,14 +109,16 @@ Index index_load(Index *idx, char *filename){
             while(freq_sum<total_freq){
                 int doc_id, freq;
                 if(fscanf(fp, "%d %d", &doc_id, &freq)!=2){
+                    index_free(idx);
                     fclose(fp);
-                    return -1;
+                    return NULL;
                 }
                 Posting *p = malloc(sizeof(Posting));
 
                 if(p==NULL){
+                    index_free(idx);
                     fclose(fp);
-                    return -1;
+                    return NULL;
                 }
 
                 p -> doc_id= doc_id;
@@ -121,7 +137,8 @@ Index index_load(Index *idx, char *filename){
     }
 
         fclose(fp);
-        return 0;
+        return idx;
     }
+    
 
-
+ 
