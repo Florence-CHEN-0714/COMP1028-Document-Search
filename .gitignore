@@ -65,3 +65,4 @@ dkms.conf
 /sample.snapshot
 *.tmp
 *.bak
+/benchmark-test-output/
