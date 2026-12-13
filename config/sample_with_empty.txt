@@ -1,0 +1,4 @@
+../data/sample/doc1.txt
+../data/sample/doc2.txt
+../data/sample/doc3.txt
+../data/sample/empty.txt

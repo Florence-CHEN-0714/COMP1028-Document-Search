@@ -53,3 +53,15 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# Keep the assessed Windows application in GitHub source ZIPs (PDF software item).
+# Other build products and test executables remain ignored.
+/build/*
+!/build/search.exe
+/test-output/
+/results/
+/sample-report.csv
+/sample-report.txt
+/sample.snapshot
+*.tmp
+*.bak

@@ -138,6 +138,7 @@ static uint32_t snapshot_hash(const Document *d) {
     for(size_t i=0;i<d->text_length;++i){h^=(unsigned char)d->text[i];h*=UINT32_C(16777619);}
     return h;
 }
+static int snapshot_validate(const System *s);
 int system_save(const System *s,const char *path) {
     if(!s||!s->index||!path)return -1;
     if(!s->collection.count)return index_save(s->index,path);
@@ -145,6 +146,11 @@ int system_save(const System *s,const char *path) {
     for(size_t i=0;i<s->collection.count;++i){
         const Document *d=s->collection.documents+i;
         if(!d->text||!memchr(d->path,0,sizeof d->path)||strlen(d->text)!=d->text_length)return -1;
+    }
+    /* Validate before reserving output: never replace a good snapshot with an
+       internally consistent index that describes different words/frequencies. */
+    if(snapshot_validate(s)){
+        fputs("Cannot save snapshot: index/text validation failed.\n",stderr);return -1;
     }
     SafeOutput output={0};FILE *f=safe_open(&output,path);if(!f)return -1;
     fprintf(f,"SYSTEM 1\n%d\n%zu\n",s->raw_tf!=0,s->collection.count);
@@ -163,7 +169,9 @@ typedef struct {Document *doc;size_t terms,unique;} SnapshotRef;
 static int snapshot_compare(const void *a,const void *b) {
     const SnapshotRef *x=a,*y=b;return (x->doc->id>y->doc->id)-(x->doc->id<y->doc->id);
 }
-static int snapshot_validate(System *s) {
+static int snapshot_validate(const System *s) {
+    if(!s||!s->index||s->collection.count>s->collection.capacity||
+       (s->collection.count&&!s->collection.documents)||index_validate(s->index))return -1;
     if(s->collection.count!=(size_t)s->index->num_docs||s->collection.count>SIZE_MAX/sizeof(SnapshotRef))return -1;
     SnapshotRef *refs=calloc(s->collection.count?s->collection.count:1,sizeof *refs);if(!refs)return -1;
     for(size_t i=0;i<s->collection.count;++i)refs[i].doc=s->collection.documents+i;
@@ -174,13 +182,33 @@ static int snapshot_validate(System *s) {
         Document d={0};d.id=id->doc_id;SnapshotRef key={&d,0,0};
         if(!bsearch(&key,refs,s->collection.count,sizeof *refs,snapshot_compare))failed=1;
     }
-    for(const Term *t=s->index->head;t&&!failed;t=t->next)for(const Posting *p=t->postings;p;p=p->next){
-        Document d={0};d.id=p->doc_id;SnapshotRef key={&d,0,0};
-        SnapshotRef *ref=bsearch(&key,refs,s->collection.count,sizeof *refs,snapshot_compare);
-        if(!ref||(size_t)p->freq>SIZE_MAX-ref->terms){failed=1;break;}
-        ref->terms+=(size_t)p->freq;++ref->unique;
+    for(const Term *t=s->index->head;t&&!failed;t=t->next){
+        if(!t->postings||t->doc_count<=0){failed=1;break;}
+        for(const Posting *p=t->postings;p;p=p->next){
+            Document d={0};d.id=p->doc_id;SnapshotRef key={&d,0,0};
+            SnapshotRef *ref=bsearch(&key,refs,s->collection.count,sizeof *refs,snapshot_compare);
+            if(!ref||(size_t)p->freq>SIZE_MAX-ref->terms){failed=1;break;}
+            ref->terms+=(size_t)p->freq;++ref->unique;
+        }
     }
     for(size_t i=0;i<s->collection.count;++i)if(refs[i].terms!=refs[i].doc->total_terms||refs[i].unique!=refs[i].doc->unique_terms)failed=1;
+    /* Counts alone cannot bind an index to its raw text. Reuse A's tokenizer on
+       a metadata copy, then require each exact term/doc/frequency relationship.
+       Structural validation plus the per-document counts above excludes extra
+       postings; no replacement index or retrieval algorithm is constructed. */
+    for(size_t i=0;i<s->collection.count&&!failed;++i){
+        const Document *d=refs[i].doc;
+        if(d->id<=0||!d->text||strlen(d->text)!=d->text_length){failed=1;break;}
+        Document copy=*d;TermTable table={0};
+        if(analyze_document(&copy,&table)!=PROCESS_OK||copy.total_terms!=d->total_terms||copy.unique_terms!=d->unique_terms)failed=1;
+        for(size_t j=0;j<table.count&&!failed;++j){
+            const Term *term=index_lookup(s->index,table.terms[j].term);
+            const Posting *p=term?term->postings:NULL;
+            while(p&&p->doc_id!=d->id)p=p->next;
+            if(!p||(size_t)p->freq!=table.terms[j].frequency)failed=1;
+        }
+        free_term_table(&table);
+    }
     free(refs);return failed?-1:0;
 }
 int system_restore(System *s,const char *path) {

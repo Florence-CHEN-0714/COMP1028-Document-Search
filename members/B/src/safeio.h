@@ -13,9 +13,17 @@ typedef struct { FILE *file; char *temporary; char *backup; const char *target; 
    simultaneous writers to the same output path are not supported. */
 static inline FILE *safe_reserve(const char *path) {
     FILE *existing=fopen(path,"rb");
-    if(existing){fclose(existing);return NULL;}
-    if(errno!=ENOENT)return NULL;
-    return fopen(path,"wb");
+    if(existing){
+        fclose(existing);errno=EEXIST;
+        fprintf(stderr,"Save blocked: staging file already exists: %s\n",path);
+        return NULL;
+    }
+    if(errno!=ENOENT){
+        fprintf(stderr,"Cannot access staging path: %s (%s)\n",path,strerror(errno));return NULL;
+    }
+    FILE *reserved=fopen(path,"wb");
+    if(!reserved)fprintf(stderr,"Cannot create staging file: %s (%s)\n",path,strerror(errno));
+    return reserved;
 }
 static inline FILE *safe_open(SafeOutput *s,const char *path) {
     *s=(SafeOutput){0};
