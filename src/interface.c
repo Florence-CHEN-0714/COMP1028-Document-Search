@@ -53,7 +53,10 @@ int interface_run(void) {
             if(prompt("Index input path: ",path,sizeof path)==1)status=system_restore(&s,path);
             break;
         case 9:
-            if(prompt("Benchmark CSV output path: ",path,sizeof path)==1)status=benchmark_run(&s,path,5);
+            if(!s.index||!s.collection.count){puts("Benchmark requires a loaded collection and its index.");break;}
+            if(prompt("Queries TSV (blank = built-in 5-query suite): ",extra,sizeof extra)!=1)break;
+            if(prompt("Benchmark CSV output path: ",path,sizeof path)==1)
+                status=*extra?benchmark_run_file(&s,extra,path,5):benchmark_run(&s,path,5);
             break;
         case 10:
             if(prompt("Queries TSV: ",path,sizeof path)!=1)break;

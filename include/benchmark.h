@@ -15,6 +15,11 @@ int same_ranking(const SearchResults *a, const SearchResults *b);
 int evaluate_ranking(const SearchResults *r, size_t k, const size_t *relevant,
                      size_t count, Metrics *out);
 int benchmark_run(const System *s, const char *path, size_t rounds);
+/* Positive unique query_id<TAB>query TSV; blank/# lines and initial UTF-8 BOM
+   accepted. Dynamic query lines; validate all before opening output. New CSV
+   appends query_id; legacy benchmark_run retains its original 13 columns. */
+int benchmark_run_file(const System *s, const char *queries_path,
+                       const char *path, size_t rounds);
 int evaluation_run(const System *s, const char *queries, const char *qrels,
                    size_t k, const char *output);
 int verify_queries(const System *s, const char *path);

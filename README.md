@@ -98,17 +98,71 @@ current Moodle instructions and BBC dataset distribution conditions.
 
 ## Other application commands
 
-Menu9 performs the existing five-round indexed-vs-linear benchmark. Its built-in
-query suite is fixed and oriented toward the earlier development corpus; use
-representative sports queries in the separately supplied full BBCSports report
-when interpreting BBC performance. Menu10 requires queries and binary qrels.
-The included sample evaluation is synthetic and is **not official BBC qrels**.
+Menu9 asks for a query TSV file, then a CSV output path. Leave the query-file
+prompt blank to use the original five-query suite. A loaded collection AND its
+index are required; a legacy index-only load cannot run the raw-text scan.
+Menu10 requires queries and binary qrels. The included sample evaluation is
+synthetic and is **not official BBC qrels**.
 
 ```powershell
 New-Item -ItemType Directory -Force results
-./build/search.exe --evaluate config/sample_documents.txt config/sample_queries.tsv config/sample_qrels.tsv 5 results/sample-quality.csv
+# New: benchmark every record in your query file (five rounds, both methods).
+./build/search.exe --benchmark config/sample_documents.txt config/sample_queries.tsv results/sample-benchmark.csv
+# Full BBCSports: install the dataset as described above first.
+./build/search.exe --benchmark config/bbcsport_documents.txt config/bbcsport_benchmark_queries.tsv results/bbc-benchmark.csv
+# Compatible old command: retains the original fixed five queries and CSV schema.
 ./build/search.exe --benchmark config/bbcsport_documents.txt results/bbc-default-benchmark.csv
+./build/search.exe --evaluate config/sample_documents.txt config/sample_queries.tsv config/sample_qrels.tsv 5 results/sample-quality.csv
 ```
+
+`config/bbcsport_benchmark_queries.tsv` contains 22 **tester-selected** sports,
+multiword, case/punctuation, common/rare and no-match queries. These are not an
+official teacher-specified set or relevance judgments. Replace this file with
+your required query set using the format below; there is no five-query file limit.
+
+### Benchmark query-file format
+
+Plain UTF-8/ASCII TSV, one **positive, unique decimal integer ID**, a real tab,
+then the query text per record. There is no header. Example (the separation is
+a tab, not the two literal characters backslash and t):
+
+```text
+1	football world cup
+2	TENNIS, grand slam!
+3	zzzznomatchword
+```
+
+LF/CRLF, a UTF-8 BOM at the very beginning, a final line without a newline,
+blank/space/tab-only lines, and `#` comment lines (optionally indented) are
+accepted. IDs must contain digits only, fit `size_t`, and exceed zero; duplicate
+IDs (including `1` and `01`), missing tabs and queries with no ASCII letters are
+rejected with the file path and physical line number. A valid no-match query is
+allowed. Query lines are dynamically allocated; the 64 KiB regression confirms
+they are not truncated to 64 bytes. Tokenization remains A/C's ASCII rules, not
+Unicode language segmentation. Embedded NUL bytes and read/allocation errors
+fail the whole operation. A query file is validated completely before reserving
+the output; an invalid late record cannot replace an existing report.
+
+Keep the query input and report output at distinct filesystem locations. The API
+rejects identical path strings; portable C does not canonicalize path aliases.
+The output parent directory must already exist. Existing `.tmp`/`.bak` staging
+files block replacement and are preserved with their paths in the diagnostic.
+
+The file-based CSV appends `query_id` after the original 13 columns; each query
+produces 10 rows: five rounds times two methods. IDs and original query text
+allow exact pairing with the input; CSV quotes are escaped and formula-leading
+text is prefixed with an apostrophe for spreadsheet safety. The old three-argument
+`benchmark_run` API and old CLI retain their original five queries/13 columns.
+
+Timing preserves the existing loop: Top K=10, alternating indexed/linear order,
+adaptive repetitions (target 0.05 seconds, cap 65,536), with query normalization,
+allocation, scoring, sorting and result cleanup included. Both paths return
+document ID/score only. Corpus loading, index construction, query-file parsing,
+preflight full-ranking comparison, CSV writing and display are outside query
+timing; build time is printed separately. Complete indexed/scan rankings and
+scores must agree before each query is measured. CSV reports elapsed time per
+query, repetitions, matches, ranking mode, corpus/index sizes and throughput.
+Use repeated runs on a quiet machine when drawing performance conclusions.
 
 Add `--tf` as the last argument for TF. The teacher corpus/image supplied no
 query-level relevance judgments, so topic categories must not be presented as
@@ -142,6 +196,18 @@ production executable. With Python3 and a sanitizer-capable GCC:
 ```powershell
 python tools/verify_snapshot_review.py . "C:/path/to/gcc.exe" test-output
 ```
+
+The query-file regression additionally checks malformed/empty/BOM/CRLF files,
+IDs, CSV escaping/row identities, no-match and 64 KiB queries, old API/CSV
+compatibility, state/output preservation, staging conflicts and 65 targeted
+allocation failures in its guarded build:
+
+```powershell
+python tools/verify_benchmark_file.py . "C:/path/to/gcc.exe" benchmark-test-output
+```
+
+Both verification scripts write fixtures and logs only to the build directory
+you specify. Do not use the project root as that directory.
 
 An optional fourth compiler argument selects the matching LLVM-MinGW clang.exe
 for ASan+UBSan and guarded checks; no sanitizer runtime is a production dependency.

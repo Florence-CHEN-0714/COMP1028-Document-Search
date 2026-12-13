@@ -104,17 +104,75 @@ int evaluate_ranking(const SearchResults *r,size_t k,const size_t *relevant,size
     m.average_precision=n?m.average_precision/(double)n:0;
     *out=m;return 0;
 }
-int benchmark_run(const System *s,const char *path,size_t rounds) {
-    static const char *queries[]={"subject","aaj","zzzznonexistentbenchmarkword","space energy wind","SPACE space, energy!"};
+typedef struct {size_t id;char *text;} EvalQuery;
+/* Parse the entire file before reserving output. Queries own their line buffers;
+   the System and any existing report remain untouched on input/allocation errors. */
+static bool benchmark_has_word(const char *word,void *context) {
+    (void)word;*(int *)context=1;return true;
+}
+static int benchmark_read_queries(const char *path,EvalQuery **out,size_t *count) {
+    FILE *f=fopen(path,"rb");
+    if(!f){fprintf(stderr,"Cannot open benchmark queries: %s\n",path);return -1;}
+    EvalQuery *queries=NULL;size_t used=0,capacity=0,line_number=0;
+    char *line=NULL;int read=0,failed=0;const char *reason="invalid query record";
+    while((read=read_alloc_line(f,&line))==1) {
+        ++line_number;char *record=line;
+        if(line_number==1&&strlen(record)>=3&&
+           (unsigned char)record[0]==0xef&&(unsigned char)record[1]==0xbb&&
+           (unsigned char)record[2]==0xbf)record+=3;
+        char *start=record;
+        while(*start==' '||*start=='\t'||*start=='\r')++start;
+        if(!*start||*start=='#'){free(line);line=NULL;continue;}
+        char *tab=strchr(record,'\t');size_t id=0;
+        if(!tab){reason="expected query_id<TAB>query";failed=1;break;}
+        *tab++='\0';
+        /* Strict decimal IDs avoid signs, whitespace and ambiguous empty IDs. */
+        for(char *digit=record;*digit;++digit)
+            if(*digit<'0'||*digit>'9'){failed=1;break;}
+        if(failed||parse_number(record,SIZE_MAX,&id)||!id) {
+            reason="query_id must be a positive decimal integer";failed=1;break;
+        }
+        for(size_t i=0;i<used;++i)if(queries[i].id==id){failed=1;break;}
+        if(failed){reason="duplicate query_id";break;}
+        int has_word=0;
+        if(query_collect_tokens(tab,benchmark_has_word,&has_word)!=QUERY_TOKEN_OK||!has_word) {
+            reason="query has no searchable letters or cannot be tokenized";failed=1;break;
+        }
+        if(used==capacity) {
+            size_t next=capacity?capacity*2:8;
+            if(next<capacity||next>SIZE_MAX/sizeof *queries) {
+                reason="too many queries";failed=1;break;
+            }
+            void *grown=realloc(queries,next*sizeof *queries);
+            if(!grown){reason="out of memory";failed=1;break;}
+            queries=grown;capacity=next;
+        }
+        memmove(line,tab,strlen(tab)+1);
+        queries[used++]=(EvalQuery){id,line};line=NULL;
+    }
+    free(line);
+    if(read<0){reason="read error, embedded NUL or out of memory";failed=1;++line_number;}
+    if(fclose(f)!=0){reason="cannot close query file";failed=1;}
+    if(!used&&!failed){reason="no query records";failed=1;}
+    if(failed) {
+        fprintf(stderr,"Invalid benchmark queries %s (line %zu): %s\n",path,line_number,reason);
+        for(size_t i=0;i<used;++i)free(queries[i].text);
+        free(queries);return -1;
+    }
+    *out=queries;*count=used;return 0;
+}
+static int benchmark_queries(const System *s,const char *path,size_t rounds,
+                             const EvalQuery *queries,size_t count,int with_ids) {
     if(!s||!path||!s->index||!s->collection.count||rounds<5||rounds>100) return -1;
     SafeOutput output_file={0};
     FILE *f=safe_open(&output_file,path);if(!f)return -1;
     int failed=0;
-    fputs("query,round,method,repetitions,seconds_per_query,matches,ranking,documents,unique_terms,top_k,clock_ticks_per_second,output_fields,queries_per_second\n",f);
-    for(size_t q=0;q<sizeof queries/sizeof *queries&&!failed;++q) {
+    fputs("query,round,method,repetitions,seconds_per_query,matches,ranking,documents,unique_terms,top_k,clock_ticks_per_second,output_fields,queries_per_second",f);
+    fputs(with_ids?",query_id\n":"\n",f);
+    for(size_t q=0;q<count&&!failed;++q) {
         SearchResults a=SEARCH_RESULTS_INIT,b=SEARCH_RESULTS_INIT;
-        if(search_query_scores(&s->view,queries[q],s->collection.count,s->raw_tf?SCORE_TF:SCORE_BM25,&a)!=SEARCH_OK ||
-           linear_search_mode(&s->collection,queries[q],s->collection.count,s->raw_tf?SCORE_TF:SCORE_BM25,&b)!=SEARCH_OK || !same_ranking(&a,&b)) failed=1;
+        if(search_query_scores(&s->view,queries[q].text,s->collection.count,s->raw_tf?SCORE_TF:SCORE_BM25,&a)!=SEARCH_OK ||
+           linear_search_mode(&s->collection,queries[q].text,s->collection.count,s->raw_tf?SCORE_TF:SCORE_BM25,&b)!=SEARCH_OK || !same_ranking(&a,&b)) failed=1;
         search_results_clear(&a);search_results_clear(&b);
         for(size_t round=0;round<rounds&&!failed;++round) for(size_t order=0;order<2&&!failed;++order) {
             int linear=(int)((round+order)%2);size_t reps=1;double elapsed=0;
@@ -123,7 +181,7 @@ int benchmark_run(const System *s,const char *path,size_t rounds) {
             for(;;) {
                 clock_t start=clock();if(start==(clock_t)-1){failed=1;break;}
                 for(size_t i=0;i<reps;++i) {
-                    SearchStatus st=linear?linear_search_mode(&s->collection,queries[q],10,s->raw_tf?SCORE_TF:SCORE_BM25,&a):search_query_scores(&s->view,queries[q],10,s->raw_tf?SCORE_TF:SCORE_BM25,&a);
+                    SearchStatus st=linear?linear_search_mode(&s->collection,queries[q].text,10,s->raw_tf?SCORE_TF:SCORE_BM25,&a):search_query_scores(&s->view,queries[q].text,10,s->raw_tf?SCORE_TF:SCORE_BM25,&a);
                     if(st!=SEARCH_OK) {failed=1;break;}
                     search_results_clear(&a);
                 }
@@ -133,9 +191,11 @@ int benchmark_run(const System *s,const char *path,size_t rounds) {
                 reps*=2;
             }
             if(!failed) {
-                csv_text(f,queries[q]);fprintf(f,",%zu,%s,%zu,%.9f,",round+1,linear?"linear":"indexed",reps,elapsed/(double)reps);
-                if(search_query_scores(&s->view,queries[q],10,s->raw_tf?SCORE_TF:SCORE_BM25,&a)!=SEARCH_OK)failed=1;
-                fprintf(f,"%zu,%s,%zu,%zu,10,%ld,ID_score,%.6f\n",a.total_matches,s->raw_tf?"TF":"BM25",s->collection.count,s->index->num_terms,(long)CLOCKS_PER_SEC,elapsed>0?(double)reps/elapsed:0);search_results_clear(&a);
+                csv_text(f,queries[q].text);fprintf(f,",%zu,%s,%zu,%.9f,",round+1,linear?"linear":"indexed",reps,elapsed/(double)reps);
+                if(search_query_scores(&s->view,queries[q].text,10,s->raw_tf?SCORE_TF:SCORE_BM25,&a)!=SEARCH_OK)failed=1;
+                fprintf(f,"%zu,%s,%zu,%zu,10,%ld,ID_score,%.6f",a.total_matches,s->raw_tf?"TF":"BM25",s->collection.count,s->index->num_terms,(long)CLOCKS_PER_SEC,elapsed>0?(double)reps/elapsed:0);
+                if(with_ids)fprintf(f,",%zu",queries[q].id);
+                fputc('\n',f);search_results_clear(&a);
             }
         }
     }
@@ -143,7 +203,20 @@ int benchmark_run(const System *s,const char *path,size_t rounds) {
 }
 
 typedef struct {size_t query,id,grade;} Judgment;
-typedef struct {size_t id;char *text;} EvalQuery;
+int benchmark_run(const System *s,const char *path,size_t rounds) {
+    static const EvalQuery queries[]={{1,"subject"},{2,"aaj"},{3,"zzzznonexistentbenchmarkword"},
+                                      {4,"space energy wind"},{5,"SPACE space, energy!"}};
+    return benchmark_queries(s,path,rounds,queries,sizeof queries/sizeof *queries,0);
+}
+int benchmark_run_file(const System *s,const char *queries_path,const char *path,size_t rounds) {
+    if(!s||!queries_path||!path||!strcmp(queries_path,path)||
+       !s->index||!s->collection.count||rounds<5||rounds>100)return -1;
+    EvalQuery *queries=NULL;size_t count=0;
+    if(benchmark_read_queries(queries_path,&queries,&count))return -1;
+    int status=benchmark_queries(s,path,rounds,queries,count,1);
+    for(size_t i=0;i<count;++i)free(queries[i].text);
+    free(queries);return status;
+}
 int verify_queries(const System *s,const char *path) {
     if(!s||!path)return -1;
     FILE *f=fopen(path,"r");if(!f||!s->collection.count){if(f)fclose(f);return -1;}
