@@ -58,3 +58,62 @@ GitHub main ZIP was checked on 2026-12-13 as described below.
   evaluation and Cranfield evaluation on 1,400 documents and 225 queries.
 - Raw BBC articles are still external to the code ZIP; the earlier 737-article
   M3 run used a separate validation copy with the teacher corpus installed.
+
+## Query-file benchmark extension (Q1/Q2/Q3 complete)
+- Baseline is the user-provided main (2).zip, SHA256
+  6295fcd1b7961027ac273899126cfbea915992f74bc5af05bfa9073a9a3e46a3.
+- Preserve A/B/C byte-for-byte and existing search/scoring/timing algorithms.
+- Stage Q1: TSV query reader, shared benchmark loop, backwards-compatible CLI
+  and menu9; stage Q2: parser/state/output/allocation regressions and full data;
+  stage Q3: README, rebuilt ordinary EXE, independent ZIP/rebuild test and diff list.
+- The old 5-query CLI/API remains; the new file format is positive unique numeric
+  query_id<TAB>query, matching existing evaluation examples. All input is checked
+  before output reservation. BBC test queries remain tester-selected, not qrels.
+- Fresh project outputs/COMP1028-Document-Search-benchmark; old archives preserved.
+  Evidence work/benchmark-file. Read this record before resuming after interruption.
+
+## Q1 saved: implementation complete. Modified src/benchmark.c, src/main.c, src/interface.c and include/benchmark.h; added config/bbcsport_benchmark_queries.tsv. Strict release build passed. Q2 parser/state/CSV/compatibility and sanitizer/full-corpus tests pending; Q3 docs and independent final package pending.
+
+## Q2 saved: all query-file, existing snapshot, UI/CLI, export/state and allocation regressions pass under strict GCC, UBSan and ASan variants; 65 targeted failures preserve state/report/live allocations, final guard live=0. Full BBC737 file suite (440 timing rows, both modes) and independent posting/ranking/snapshot checks pass. Cranfield1400/225-query full ranking and K=5/10/20/1400 evaluation both modes pass. Added tests/test_benchmark_file.c, tools/verify_benchmark_file.py; README drafted. Q3 remaining: final build, independent ZIP extraction/rebuild/runtime and change-list packaging.
+
+## Q3 completed: final delivery validation (2026-12-13)
+- Q1/Q2/Q3 complete. No outstanding failures in the executed test matrix.
+- Changed D benchmark reader/shared loop, CLI/menu and public D header only;
+  A/B/C and all other production algorithms/files remain byte-identical to
+  main (2).zip. Existing 5-query API/CLI and 13-column CSV remain compatible.
+- New TSV reader validates the complete file (positive unique IDs, optional
+  initial BOM, comments, blank/CRLF/no-final-newline, dynamically sized queries)
+  before opening output. New CSV appends query_id; menu9 blank selects old suite.
+- Added regression C/runner and 22 explicitly tester-selected BBC queries;
+  README explains formats, commands, CSV/timer scope, paths and tests.
+- GCC strict C11 -Wall -Wextra -Wpedantic -Werror release builds passed through
+  BOTH .bat and .ps1. Rebuilt ordinary Windows x64 build/search.exe is included.
+- Existing snapshot suite: GCC, UBSan, ASan+UBSan and guarded failures pass;
+  same-count word/frequency corruption, INDEX1/2 and staging paths covered.
+- New query-file suite: GCC, UBSan, ASan+UBSan and guard pass; 65 targeted
+  allocation failures preserve state/output/live count; final guard live=0.
+  Empty/malformed/duplicate/overflow/NUL/missing/directory queries, CSV quoting,
+  64 KiB token, growing vector, old default schema and failure recovery covered.
+- Functional tests pass for loading/build/search/statistics/preview/TXT+CSV/
+  save+restore, invalid inputs, empty documents/queries, failed-load preservation,
+  sample qrels numeric oracle, all 53 legacy documents, both new CLI modes and
+  old CLI/menu compatibility. Every protected member file matches baseline.
+- Full BBC737: 22 queries x 5 rounds x 2 methods x 2 scoring modes = 440 new
+  file-driven timing rows verified. Separate GCC and ASan complete-rank probes
+  pass 220 indexed/scan comparisons and 44 snapshot comparisons per run;
+  statistics, every posting and full ranking match the prior independent oracle.
+- Cranfield1400: all 225 complete indexed/linear query rankings agree for TF
+  and BM25; qrels evaluation at K=5/10/20/1400 succeeds (existing CLI unchanged).
+- Candidate ZIP CRC/hashes pass. Independent extraction runs its included EXE
+  without compiler/sanitizer PATH, exercises old/new CLI, rebuilds from its own
+  sources, and passes the expected external BBC737 layout/search/export/snapshot
+  flow. Final ZIP is repacked with this completed progress record and checked.
+- Artifacts: COMP1028_benchmark_final.zip plus the external Chinese change list,
+  changed-files-only ZIP and validation-evidence ZIP. No corpus, test binaries,
+  sanitizer DLLs or toolchains are added to the final source/runtime archive.
+- Native Windows ASan/UBSan and guarded counts are not LeakSanitizer. No new
+  LSan claim, official relevance judgments or guaranteed grade is implied.
+- Next action: upload the listed changed files with their relative paths and
+  build/search.exe into the repository; this task does not push/merge remotely.
+  If interrupted after this record, compare deliverable hashes and evidence in
+  work/benchmark-file before resuming; do not reapply Q1 edits.
